@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>日陶觀景導覽 - 苗栗站即時列車</title>
+<style>
+body { font-family: sans-serif; margin: 20px; line-height: 1.5; }
+h1, h2 { text-align: center; }
+section { margin: 20px auto; max-width: 600px; }
+#countdown { font-size: 2em; color: darkblue; text-align: center; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+th { background: #eee; }
+.card { border: 1px solid #ccc; padding: 15px; margin-top: 15px; border-radius: 8px; }
+img { max-width: 100%; border-radius: 8px; }
+</style>
+</head>
+<body>
+
+<h1>日陶觀景導覽</h1>
+
+<!-- 列車資訊模組 -->
+<section id="trainSection">
+  <h2>苗栗站即將進站列車</h2>
+  <div id="info">載入中...</div>
+  <div id="countdown"></div>
+
+  <table id="trainTable" style="display:none;">
+    <thead>
+      <tr>
+        <th>車次</th>
+        <th>車種</th>
+        <th>方向</th>
+        <th>到站</th>
+        <th>離站</th>
+        <th>誤點(分)</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<!-- 導覽內容模組 -->
+<section id="guideSection">
+  <h2>日陶導覽</h2>
+
+  <!-- 可自由修改文字與圖片 -->
+  <div class="card" data-title="茶飲特色" data-img="https://example.com/tea.jpg">
+    <h3>茶飲特色</h3>
+    <p>日陶提供多款手作茶飲，包括菊花烏龍、菊花紅茶，皆可搭配甜點享用。</p>
+    <img src="https://example.com/tea.jpg" alt="茶飲示意圖">
+  </div>
+
+  <div class="card" data-title="甜點介紹" data-img="https://example.com/dessert.jpg">
+    <h3>甜點介紹</h3>
+    <p>每日手作甜點，使用在地食材，搭配茶飲能享受完整味覺體驗。</p>
+    <img src="https://example.com/dessert.jpg" alt="甜點示意圖">
+  </div>
+
+  <div class="card" data-title="陶藝體驗" data-img="https://example.com/ceramics.jpg">
+    <h3>陶藝體驗</h3>
+    <p>提供簡單手捏陶活動，讓顧客在欣賞火車的同時，也能動手製作屬於自己的陶藝作品。</p>
+    <img src="https://example.com/ceramics.jpg" alt="陶藝示意圖">
+  </div>
+</section>
+
+<script>
+const WORKER_URL = "https://tdx-miaoli.your-subdomain.workers.dev/"; // 換成你的 Worker URL
+
+async function loadNextTrains() {
+  try {
+    const res = await fetch(WORKER_URL);
+    const data = await res.json();
+
+    const info = document.getElementById("info");
+    const countdown = document.getElementById("countdown");
+    const table = document.getElementById("trainTable");
+    const tbody = table.querySelector("tbody");
+
+    if (!data.LiveBoards || data.LiveBoards.length === 0) {
+      info.textContent = data.message || "今天沒有列車資料";
+      countdown.textContent = "";
+      table.style.display = "none";
+      setTimeout(loadNextTrains, 60*1000);
+      return;
+    }
+
+    const now = new Date();
+    // 排出接下來三班列車
+    let upcoming = [];
+    for (const t of data.LiveBoards) {
+      let timeStr = t.ScheduledArrivalTime || t.ScheduledDepartureTime;
+      if (!timeStr) continue;
+      let [h,m] = timeStr.split(":").map(Number);
+      let tmp = new Date();
+      tmp.setHours(h, m, 0, 0);
+      tmp.setMinutes(tmp.getMinutes() + (t.DelayTime || 0));
+      if (tmp > now) {
+        upcoming.push({train: t, eta: tmp});
+      }
+      if (upcoming.length >= 3) break;
+    }
+
+    if (upcoming.length === 0) {
+      info.textContent = "今天沒有剩餘列車";
+      countdown.textContent = "";
+      table.style.display = "none";
+      setTimeout(loadNextTrains, 60*1000);
+      return;
+    }
+
+    info.textContent = `接下來 ${upcoming.length} 班列車`;
+
+    tbody.innerHTML = upcoming.map(u => {
+      return `
+      <tr>
+        <td>${u.train.TrainNo}</td>
+        <td>${u.train.TrainTypeName.Zh_tw}</td>
+        <td>${u.train.Direction === 0 ? "北上" : "南下"}</td>
+        <td>${u.train.ScheduledArrivalTime || "-"}</td>
+        <td>${u.train.ScheduledDepartureTime || "-"}</td>
+        <td>${u.train.DelayTime || 0}</td>
+      </tr>
+      `;
+    }).join("");
+    table.style.display = "table";
+
+    // 倒數計時 - 對應第一班列車
+    function tick() {
+      const diff = (upcoming[0].eta - new Date()) / 1000;
+      if (diff <= 0) {
+        countdown.textContent = "列車進站中，準備更新...";
+        setTimeout(loadNextTrains, 5000);
+        return;
+      }
+      const min = Math.floor(diff/60);
+      const sec = Math.floor(diff%60);
+      countdown.textContent = `下一班倒數 ${min}分${sec}秒`;
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+  } catch (err) {
+    document.getElementById("info").textContent = "載入錯誤：" + err.message;
+    setTimeout(loadNextTrains, 60*1000);
+  }
+}
+
+loadNextTrains();
+</script>
+
+</body>
+</html>
